@@ -7,6 +7,8 @@
 -- Text•Hard Wrap….scpt, with Text•Hard Wrap.scpt as a symlink to it.
 --
 -- The bullet is Option-8. The first filename ends with a single ellipsis.
+-- Use raw Apple event codes for BBEdit properties so the installer can
+-- compile this script on machines without BBEdit’s scripting dictionary.
 
 property defaultWrapWidth : 70
 property minWrapWidth : 0
@@ -51,9 +53,9 @@ on MenuSelect(menuName, itemName)
 			-- BBEdit defines two properties named selection. 'sele' addresses the window's text range.
 			set selectedLength to length of «class sele» of it
 			if dialogPath is not "" then
-				set originalWindowID to its ID
-				set originalDocumentID to ID of its document
-				if selectedLength is not 0 then set originalSelectionOffset to characterOffset of «class sele» of it
+				set originalWindowID to its «property ID  »
+				set originalDocumentID to «property ID  » of its document
+				if selectedLength is not 0 then set originalSelectionOffset to «property Ofse» of «class sele» of it
 			end if
 
 			if selectedLength is 0 then
@@ -81,14 +83,14 @@ on MenuSelect(menuName, itemName)
 			tell front window
 				-- The helper is modal in its own process. Discard stale results if BBEdit's target changed.
 				if dialogPath is not "" then
-					if its ID is not originalWindowID then return true
-					if ID of its document is not originalDocumentID then return true
+					if its «property ID  » is not originalWindowID then return true
+					if «property ID  » of its document is not originalDocumentID then return true
 					if length of «class sele» of it is not selectedLength then return true
 					considering case, diacriticals, punctuation, hyphens and white space
 						if shouldReplaceDocument then
 							if (contents as text) is not sourceText then return true
 						else
-							if characterOffset of «class sele» of it is not originalSelectionOffset then return true
+							if «property Ofse» of «class sele» of it is not originalSelectionOffset then return true
 							if ((«class sele» of it) as text) is not sourceText then return true
 						end if
 					end considering
@@ -168,7 +170,7 @@ on findWrapDialogExecutable()
 	if my wrapDialogPath is not "" then return my wrapDialogPath
 
 	try
-		tell application "BBEdit.app" to set appFolders to support folders
+		tell application "BBEdit.app" to set appFolders to (get «property SupF»)
 		set scriptsPath to POSIX path of (|menu scripts| of appFolders)
 		set scriptsPath to current application's NSString's stringWithString:scriptsPath
 		set supportPath to scriptsPath's stringByDeletingLastPathComponent()
