@@ -42,6 +42,24 @@ def check_range(arguments, source, expected, status=0, diagnostic=b''):
 
 
 paragraphs = b'First paragraph\nis split.\n\nSecond paragraph\nis split.\n'
+for ending, closing in ((b'\n', b'---'), (b'\r\n', b'...')):
+    front_matter = ending.join((
+        b'---', b'name: demo', b'description: A deliberately long YAML value',
+        closing, b'',
+    ))
+    document = front_matter + b'\nThis paragraph\ncontinues here.\n'
+    unwrapped_body = front_matter + b'\nThis paragraph continues here.\n'
+    check_range(['12'], front_matter, front_matter)
+    check_range(['12'], document, front_matter + b'\nThis\nparagraph\ncontinues\nhere.\n')
+    check_range(['--lines', '3:3', '12'], document, document)
+    check_range(['--lines', '3:7', '--unwrap'], document, unwrapped_body)
+    check_range(['--unwrap'], document, unwrapped_body)
+    check_status(['--lines', '3:3', '12'], document, 0)
+unterminated = b'---\r\nname: demo\r\ndescription: A long YAML value'
+check_range(['12'], unterminated, unterminated)
+check_range(['--lines', '2:3', '--unwrap'], unterminated, unterminated)
+check_range(['--unwrap'], b'# Demo\n\n---\n\nA paragraph\ncontinues.\n\nTitle\n---\n',
+            b'# Demo\n\n---\n\nA paragraph continues.\n\nTitle\n---\n')
 unicode_prose = 'The draft is ready 🎉 ! See <https://example.com> , then continue.\n'
 check(['48'], unicode_prose, 'The draft is ready 🎉! See <https://example.com>,\nthen continue.\n')
 check(['--width-unit=utf16', '48'], unicode_prose,

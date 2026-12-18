@@ -1,5 +1,7 @@
 # Rewrap Markdown 0.5
 
+Both CLIs now preserve leading YAML front matter by default, including when unwrapping or formatting selected line ranges.
+
 BBEdit's Markdown-aware **Text → Hard Wrap…** now has a dialog with controls
 for wrap width, Unwrap, Repair, and list indentation. The footer displays the
 version of Rewrap Markdown that BBEdit is running.

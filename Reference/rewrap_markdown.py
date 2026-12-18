@@ -581,11 +581,12 @@ def process_block(lines: list[str], width: int, style: str, repair: bool, utf16_
 def process_blocks(
     lines: list[str], width: int, lazy_lines: set[int], style: str,
     input_col: int, output_col: int, repair: bool, edits: Optional[list[ProseEdit]] = None, *, utf16_width: bool,
+    start: int = 0,
 ) -> tuple[list[str], int]:
     # A line missing list indentation can extend a paragraph, but cannot
     # start a block or extend a protected block such as a code fence.
     out: list[str] = []
-    i: int = 0
+    i = start
     n: int = len(lines)
     tab_stops_shift = input_col % 4 != output_col % 4
 
@@ -925,8 +926,22 @@ def render_hanging(
     return out
 
 
+def front_matter_line_count(lines: list[str]) -> int:
+    if not lines or lines[0] != "---":
+        return 0
+    return next((index + 1 for index in range(1, len(lines))
+                 if lines[index] in ("---", "...")), len(lines))
+
+
 def rewrap(text: str, width: int, indent: str = "preserve", repair: bool = False, *, utf16_width: bool = False) -> str:
+    prefix = ""
+    if text.startswith("---"):
+        parts = re.split(r"(\r\n|[\r\n])", text)
+        count = front_matter_line_count(parts[::2])
+        prefix = "".join(parts[:2 * count])
+        text = "".join(parts[2 * count:])
     # Normalize line endings, preserve trailing newline presence.
+    text = text.replace("\r\n", "\n").replace("\r", "\n")
     had_trailing_newline = text.endswith("\n")
     lines: list[str] = text.split("\n")
     
@@ -938,7 +953,7 @@ def rewrap(text: str, width: int, indent: str = "preserve", repair: bool = False
     if had_trailing_newline:
         result += "\n"
     
-    return result
+    return prefix + result
 
 
 def rewrap_lines(
@@ -957,7 +972,8 @@ def rewrap_lines(
 
     edits = []
     width = normalize_width(width)
-    process_blocks(lines, width, set(), indent, 0, 0, repair, edits, utf16_width=utf16_width)
+    process_blocks(lines, width, set(), indent, 0, 0, repair, edits,
+                   utf16_width=utf16_width, start=front_matter_line_count(lines))
     ranges = sorted(ranges)
     selected = set()
     range_index = 0
@@ -1190,7 +1206,7 @@ def main():
         fail(f"{label} is not valid UTF-8.")
     except (OSError, AttributeError) as error:
         fail(f"Could not read {input_label} or prepare output: {error}")
-    if not ranges:
+    if commit_message:
         data = data.replace("\r\n", "\n").replace("\r", "\n")
 
     if ranges:

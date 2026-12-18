@@ -80,6 +80,11 @@ and the [tap maintenance notes](Packaging/homebrew/README.md).
 
 ## 0.5
 
+### Bugs
+
+- [x] Preserve leading YAML front matter during wrapping, unwrapping, and
+  line-range formatting.
+
 ### BBEdit Hard Wrap dialog
 
 - [x] Add a dialog for width, Unwrap, Repair, and list indentation. Show the

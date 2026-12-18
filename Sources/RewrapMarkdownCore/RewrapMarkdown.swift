@@ -74,7 +74,8 @@ public enum RewrapMarkdown {
         var edits: [ProseEdit] = []
         let context = IndentContext(style: indent, repair: repair, utf16Width: utf16Width)
         _ = processBlock(source.map(\.text), width: normalizedWidth(width),
-                         context: context, lazyLines: [], collect: { edits.append($0) })
+                         context: context, lazyLines: [],
+                         start: frontMatterLineCount(source), collect: { edits.append($0) })
 
         let sortedRanges = ranges.sorted { $0.start < $1.start }
         var selected: Set<Int> = []
@@ -149,7 +150,18 @@ private func normalizedWidth(_ width: Int) -> Int {
     width == 0 ? 0 : max(1, width)
 }
 
-private func rewrapDocument(_ text: String, width: Int, indent: RewrapMarkdown.IndentStyle, repair: Bool, utf16Width: Bool) -> String {
+private func rewrapDocument(_ document: String, width: Int, indent: RewrapMarkdown.IndentStyle, repair: Bool, utf16Width: Bool) -> String {
+    var prefix = ""
+    var text = document
+    if document.hasPrefix("---") {
+        let source = sourceLines(document)
+        let count = frontMatterLineCount(source)
+        if count > 0 {
+            if count == source.count { return document }
+            prefix = source.prefix(count).map { $0.text + $0.ending }.joined()
+            text = source.dropFirst(count).map { $0.text + ($0.ending.isEmpty ? "" : "\n") }.joined()
+        }
+    }
     let hadTrailingNewline = text.hasSuffix("\n")
     var lines = text.components(separatedBy: "\n")
     if hadTrailingNewline, lines.last == "" {
@@ -160,7 +172,13 @@ private func rewrapDocument(_ text: String, width: Int, indent: RewrapMarkdown.I
     if hadTrailingNewline {
         result += "\n"
     }
-    return result
+    return prefix + result
+}
+
+private func frontMatterLineCount(_ lines: [(text: String, ending: String)]) -> Int {
+    guard lines.first?.text == "---" else { return 0 }
+    let closing = lines.indices.dropFirst().first { lines[$0].text == "---" || lines[$0].text == "..." }
+    return closing.map { $0 + 1 } ?? lines.count
 }
 
 private let blank = RegexPattern(#"^\s*$"#)
@@ -236,10 +254,10 @@ private func processBlock(_ lines: [String], width: Int, indent: RewrapMarkdown.
 // a block or extend a protected block such as a code fence.
 private func processBlock(
     _ lines: [String], width: Int, context: IndentContext, lazyLines: Set<Int>,
-    collect: ((ProseEdit) -> Void)? = nil
+    start: Int = 0, collect: ((ProseEdit) -> Void)? = nil
 ) -> (rendered: [String], consumed: Int) {
     var output: [String] = []
-    var i = 0
+    var i = start
 
     while i < lines.count, !lazyLines.contains(i) {
         let line = lines[i]

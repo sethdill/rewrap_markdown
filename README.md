@@ -239,6 +239,8 @@ Lines prefixed with `-` come from the original, and lines prefixed with `+` show
 
 ### Rewrap Specific Lines
 
+Both CLIs preserve YAML front matter by default. An exact `---` on the first line opens the block, and an exact `---` or `...` closes it. The formatter copies the block byte for byte, including during unwrapping and when a line range touches it. If the closing delimiter is missing, the formatter leaves the document unchanged.
+
 Use repeatable `--lines START:END` arguments to select lines from the input. Line numbers are 1-based and inclusive. Every range uses the original input's line numbers, even if rewrapping an earlier block changes its length.
 
 ```sh
