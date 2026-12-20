@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 
 PRODUCT := rewrap-markdown
+TY ?= uvx ty@1.5.0
 VERSION := $(shell cat VERSION)
 FILTER_NAME ?= Rewrap Markdown
 FILTER_WIDTH ?= 70
@@ -56,10 +57,13 @@ INSTALLED_HARD_WRAP = $(patsubst %/,%,$(BBEDIT_MENU_SCRIPTS_DIR))/$(HARD_WRAP_SC
 INSTALLED_HARD_WRAP_IMMEDIATE = $(patsubst %/,%,$(BBEDIT_MENU_SCRIPTS_DIR))/$(HARD_WRAP_IMMEDIATE_SCRIPT_NAME)
 INSTALLED_HARD_WRAP_DIALOG = $(patsubst %/,%,$(BBEDIT_MENU_SCRIPTS_DIR))/../Rewrap Markdown/Hard Wrap Dialog
 
-.PHONY: require-macos hard-wrap-dialog dist-cli dist-macos release-linux dist-linux test-smoke build release test test-executable dist pkg-unsigned package-unsigned install-cli install install-hard-wrap install-all uninstall-cli uninstall uninstall-hard-wrap uninstall-all clean print-bbedit-filters-dir
+.PHONY: require-macos hard-wrap-dialog dist-cli dist-macos release-linux dist-linux test-smoke typecheck build release test test-executable dist pkg-unsigned package-unsigned install-cli install install-hard-wrap install-all uninstall-cli uninstall uninstall-hard-wrap uninstall-all clean print-bbedit-filters-dir
 
-build:
+build: typecheck
 	swift build
+
+typecheck:
+	$(TY) check --python-version 3.10 --error-on-warning Reference
 
 release:
 	swift build -c release

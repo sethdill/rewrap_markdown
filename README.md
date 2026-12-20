@@ -371,8 +371,15 @@ In Emacs, `C-u M-| rewrap-markdown 72 RET` replaces the active region with the f
 
 ## Development
 
+`make build` checks the Python reference implementation and its tests with
+[ty](https://docs.astral.sh/ty/) before building Swift. Install
+[uv](https://docs.astral.sh/uv/) for `uvx`, which downloads the pinned checker
+on first use. To use an installed copy, run `make build TY=ty`. The Python
+formatter itself uses only the standard library.
+
 ```sh
 make build
+make typecheck  # Run just the Python type check
 make test
 make test-executable
 make test-smoke

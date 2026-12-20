@@ -49,12 +49,20 @@ import stat
 import sys
 import tempfile
 import unicodedata
-from typing import Callable, Literal, NamedTuple, Optional
+from typing import Callable, Literal, NamedTuple, NoReturn, Optional, TypeAlias
 
 VERSION = "0.5"
 DEFAULT_WIDTH = 70
 DEFAULT_COMMIT_MESSAGE_WIDTH = 72
-BreakStyle = Literal["\\", "  "]
+
+IndentStyle: TypeAlias = Literal["preserve", "spaces", "tabs"]
+TokenSpan: TypeAlias = tuple[int, int]  # Zero-based, half-open character offsets.
+LineSpan: TypeAlias = tuple[int, int]  # Zero-based, half-open lines in a container.
+LineRange: TypeAlias = tuple[int, int]  # One-based, inclusive lines from --lines.
+BlockResult: TypeAlias = tuple[list[str], int]  # Rendered lines, next input index.
+ProseRenderer: TypeAlias = Callable[[int, int], list[str]]  # Width, starting column.
+MarkerRenderer: TypeAlias = Callable[[int], str]  # Starting column.
+BreakStyle: TypeAlias = Literal["\\", "  "]
 
 # ---------------------------------------------------------------------------
 # Regex patterns for block-level constructs
@@ -235,7 +243,7 @@ class ProsePunctuation:
         self.match_delimiters()
 
     def spacing(
-        self, previous: tuple[int, int], following: tuple[int, int], *,
+        self, previous: TokenSpan, following: TokenSpan, *,
         previous_ends_in_code: bool, previous_ends_in_bare_url: bool,
         next_code_end: Optional[int],
     ) -> Optional[str]:
@@ -317,7 +325,7 @@ class ProsePunctuation:
             index += 1
         return index
 
-    def sentence_mark_spacing(self, mark: Optional[str], token: tuple[int, int]) -> Optional[str]:
+    def sentence_mark_spacing(self, mark: Optional[str], token: TokenSpan) -> Optional[str]:
         """Check whether a token consists of sentence marks and optional closers.
 
         Args:
@@ -396,7 +404,7 @@ def tokenize_inline(text: str, repair: bool = False) -> list[str]:
     code_starts: dict[int, int] = {}
     code_ends: set[int] = set()
     bare_url_ends: set[int] = set()
-    ranges: list[tuple[int, int]] = []
+    ranges: list[TokenSpan] = []
 
     def append_range(start: int, end: int) -> None:
         if ranges and ranges[-1][1] == start:
@@ -425,7 +433,7 @@ def tokenize_inline(text: str, repair: bool = False) -> list[str]:
 
     punctuation = ProsePunctuation(text, opaque, repair)
     tokens: list[str] = []
-    previous: Optional[tuple[int, int]] = None
+    previous: Optional[TokenSpan] = None
     for start, end in ranges:
         word = text[start:end]
         spacing = None
@@ -594,11 +602,11 @@ def wrap_paragraph_text(raw_lines: list[str], width: int, column: int, repair: b
         m = HARD_BREAK_RE.search(line)
         
         if m and stripped:
-            break_style = "\\" if m.group(1) == "\\" else "  "
+            hard_break: BreakStyle = "\\" if m.group(1) == "\\" else "  "
             # strip the break marker itself from the text
-            text_part = line[:-1] if break_style == "\\" else line[:m.start()]
+            text_part = line[:-1] if hard_break == "\\" else line[:m.start()]
             buf.append(PARAGRAPH_EDGE_WHITESPACE_RE.sub("", text_part))
-            segments.append((join_paragraph_lines(buf), break_style))
+            segments.append((join_paragraph_lines(buf), hard_break))
             buf = []
         else:
             buf.append(stripped)
@@ -730,7 +738,7 @@ def rebase_code_indent(line: str, width: int, input_col: int) -> str:
 
 def render_list_marker(
     leading: str, marker: str, padding: str, tab_padding: bool,
-    style: str, input_col: int, output_col: int
+    style: IndentStyle, input_col: int, output_col: int
 ) -> str:
     """Recreate a list prefix at its new output column.
 
@@ -823,12 +831,12 @@ def nested_width(width: int, prefix_width: int) -> int:
 
 class ProseEdit(NamedTuple):
     # Spans are local to the current container.
-    span: tuple[int, int]
+    span: LineSpan
     group: Optional[int]
     direct: bool
-    render: Callable[[int, int], list[str]]
+    render: ProseRenderer
 
-    def nested(self, offset: int, render: Callable[[int, int], list[str]]) -> "ProseEdit":
+    def nested(self, offset: int, render: ProseRenderer) -> "ProseEdit":
         """Translate an edit from a child container to its parent.
 
         Args:
@@ -848,7 +856,7 @@ class ProseEdit(NamedTuple):
         )
 
 
-def process_block(lines: list[str], width: int, style: str, repair: bool, utf16_width: bool) -> list[str]:
+def process_block(lines: list[str], width: int, style: IndentStyle, repair: bool, utf16_width: bool) -> list[str]:
     """Format a complete sequence of Markdown blocks at column zero.
 
     Args:
@@ -866,11 +874,11 @@ def process_block(lines: list[str], width: int, style: str, repair: bool, utf16_
 
 
 def process_blocks(
-    lines: list[str], width: int, lazy_lines: set[int], style: str,
+    lines: list[str], width: int, lazy_lines: set[int], style: IndentStyle,
     input_col: int, output_col: int, repair: bool, edits: Optional[list[ProseEdit]] = None, *, utf16_width: bool,
     start: int = 0,
     task_indent: Optional[int] = None,
-) -> tuple[list[str], int]:
+) -> BlockResult:
     """Parse blocks in one container, stopping at its first unconsumed line.
 
     Args:
@@ -1029,15 +1037,18 @@ def process_blocks(
                 inner.append(m.group(2))
                 i += 1
             prefix_width = 2  # "> "
-            quoted_edits = [] if edits is not None else None
+            quoted_edits: list[ProseEdit] = []
             rendered, _ = process_blocks(
                 inner, nested_width(width, prefix_width), set(), style,
-                input_col + bqm.end(1), output_col + prefix_width, repair, quoted_edits, utf16_width=utf16_width
+                input_col + bqm.end(1), output_col + prefix_width, repair,
+                quoted_edits if edits is not None else None, utf16_width=utf16_width,
             )
             if edits is not None:
                 prefix = syntax[:bqm.end(1)]
                 for edit in quoted_edits:
-                    def render_quote(width, column, edit=edit, prefix=prefix):
+                    def render_quote(
+                        width: int, column: int, edit: ProseEdit = edit, prefix: str = prefix,
+                    ) -> list[str]:
                         rendered = edit.render(nested_width(width, len(prefix)), column + len(prefix))
                         return [prefix + line if line else prefix.rstrip() for line in rendered]
 
@@ -1068,7 +1079,10 @@ def process_blocks(
                 _, excess = drop_indent(padding, marker_end, 1)
                 first_text = excess + first_text
                 padding = " "
-            def output_marker(column, leading=leading, marker=marker, padding=padding, tab_padding=tab_padding):
+            def output_marker(
+                column: int, leading: str = leading, marker: str = marker,
+                padding: str = padding, tab_padding: bool = tab_padding,
+            ) -> str:
                 return render_list_marker(leading, marker, padding, tab_padding, style, input_col, column)
             rendered, i = process_list_item(
                 lines, i, leading + marker + padding, first_text, width, lazy_lines,
@@ -1097,7 +1111,7 @@ def process_blocks(
         if edits is None:
             out.extend(wrap_paragraph_text(para, width, output_col, repair, utf16_width))
         else:
-            def render_paragraph(width, column, para=para):
+            def render_paragraph(width: int, column: int, para: list[str] = para) -> list[str]:
                 return wrap_paragraph_text(para, width, column, repair, utf16_width)
 
             span = (start, i)
@@ -1114,10 +1128,10 @@ def starts_new_block(line: str, column: int) -> bool:
         column: Starting column for tab expansion, counting from zero.
 
     Returns:
-        A truthy value for a block boundary, otherwise a false value.
+        True if the line starts a new block.
     """
     syntax = block_syntax(line, column)
-    return (
+    return bool(
         is_fence_start(syntax)
         or ATX_RE.match(syntax)
         or GFM_ALERT_MARKER_RE.match(syntax)
@@ -1139,16 +1153,16 @@ def process_list_item(
     first_text: str,
     width: int,
     parent_lazy_lines: set[int],
-    style: str,
+    style: IndentStyle,
     input_col: int,
     output_col: int,
     *,
     repair: bool,
     utf16_width: bool,
     allows_lazy_lines: bool,
-    output_marker: Optional[Callable[[int], str]] = None,
+    output_marker: Optional[MarkerRenderer] = None,
     edits: Optional[list[ProseEdit]] = None,
-) -> tuple[list[str], int]:
+) -> BlockResult:
     """Gather and recursively format a list item or footnote definition.
 
     Args:
@@ -1222,15 +1236,17 @@ def process_list_item(
         item.append(text)
         j += 1
 
-    item_edits = [] if edits is not None else None
+    item_edits: list[ProseEdit] = []
     task = TASK_MARKER_RE.match(first_text) if output_marker is not None else None
     item_col = input_col + content_col
     rendered, consumed = process_blocks(
         item, nested_width(width, output_width), lazy_lines, style,
-        item_col, output_col + output_width, repair, item_edits, utf16_width=utf16_width,
+        item_col, output_col + output_width, repair, item_edits if edits is not None else None,
+        utf16_width=utf16_width,
         task_indent=end_column(task.group(), item_col) - item_col if task else None,
     )
-    def continuation_prefix(prefix, width, column):
+
+    def continuation_prefix(prefix: str, width: int, column: int) -> str:
         if style == "preserve" and original_continuation is not None:
             index, original = original_continuation
             if index < consumed and end_column(original, column) == column + width:
@@ -1247,7 +1263,10 @@ def process_list_item(
             starts_item = edit.span[0] == 0
             covers_item = starts_item and edit.span[1] == consumed
 
-            def render_item(width, column, edit=edit, starts_item=starts_item, covers_item=covers_item):
+            def render_item(
+                width: int, column: int, edit: ProseEdit = edit,
+                starts_item: bool = starts_item, covers_item: bool = covers_item,
+            ) -> list[str]:
                 # Keep the content column stable when other parts of the item
                 # remain in the source, including nested items and code.
                 preferred = output_marker(column) if output_marker is not None else marker
@@ -1306,7 +1325,7 @@ def front_matter_line_count(lines: list[str]) -> int:
                  if lines[index] in ("---", "...")), len(lines))
 
 
-def rewrap(text: str, width: int, indent: str = "preserve", repair: bool = False, *, utf16_width: bool = False) -> str:
+def rewrap(text: str, width: int, indent: IndentStyle = "preserve", repair: bool = False, *, utf16_width: bool = False) -> str:
     """Reflow Markdown while preserving leading YAML front matter.
 
     Args:
@@ -1343,7 +1362,7 @@ def rewrap(text: str, width: int, indent: str = "preserve", repair: bool = False
 
 
 def rewrap_lines(
-    text: str, ranges: list[tuple[int, int]], width: int, indent: str, repair: bool, *, utf16_width: bool = False,
+    text: str, ranges: list[LineRange], width: int, indent: IndentStyle, repair: bool, *, utf16_width: bool = False,
 ) -> str:
     """Reflow prose blocks touched by any requested line range.
 
@@ -1373,7 +1392,7 @@ def rewrap_lines(
         if end > len(lines):
             raise ValueError(f"--lines {start}:{end} is out of bounds for input with {len(lines)} lines.")
 
-    edits = []
+    edits: list[ProseEdit] = []
     width = normalize_width(width)
     process_blocks(lines, width, set(), indent, 0, 0, repair, edits,
                    utf16_width=utf16_width, start=front_matter_line_count(lines))
@@ -1444,7 +1463,7 @@ def commit_trailer_block_start(lines: list[str]) -> Optional[int]:
     return start if found_trailer else None
 
 
-def process_commit_message_body(lines: list[str], width: int, indent: str, repair: bool, utf16_width: bool) -> list[str]:
+def process_commit_message_body(lines: list[str], width: int, indent: IndentStyle, repair: bool, utf16_width: bool) -> list[str]:
     """Format prose between Git comments and before any final trailers.
 
     Args:
@@ -1481,7 +1500,7 @@ def process_commit_message_body(lines: list[str], width: int, indent: str, repai
 
 
 def rewrap_commit_message(
-    text: str, width: int = DEFAULT_COMMIT_MESSAGE_WIDTH, indent: str = "preserve", repair: bool = False, *, utf16_width: bool = False
+    text: str, width: int = DEFAULT_COMMIT_MESSAGE_WIDTH, indent: IndentStyle = "preserve", repair: bool = False, *, utf16_width: bool = False
 ) -> str:
     """Reflow a Git commit message while preserving its subject.
 
@@ -1509,7 +1528,7 @@ def rewrap_commit_message(
     return result + "\n" if had_trailing_newline else result
 
 
-def fail(message: str):
+def fail(message: str) -> NoReturn:
     """Write a diagnostic to standard error and terminate the command.
 
     Args:
@@ -1522,7 +1541,7 @@ def fail(message: str):
     raise SystemExit(2)
 
 
-def destination_info(path):
+def destination_info(path: str) -> Optional[os.stat_result]:
     """Read destination metadata without following the final symlink.
 
     Args:
@@ -1540,7 +1559,7 @@ def destination_info(path):
         return None
 
 
-def replace_file(path, data, original):
+def replace_file(path: str, data: bytes, original: Optional[os.stat_result]) -> None:
     """Write a temporary sibling and atomically replace the destination.
 
     Copy existing permission bits when available. Check the destination
@@ -1581,7 +1600,7 @@ def replace_file(path, data, original):
             os.unlink(temporary)
 
 
-def main():
+def main() -> None:
     """Run the Markdown formatter using sys.argv and MD_REWRAP_WIDTH.
 
     Read UTF-8 from a file or stdin. Write to stdout or the requested
@@ -1592,9 +1611,9 @@ def main():
         SystemExit: Check mode exits with 0 for unchanged input or 1 for changes.
         Argument and I/O errors exit with 2.
     """
-    indent = "preserve"
+    indent: IndentStyle = "preserve"
     utf16_width = False
-    ranges = []
+    ranges: list[LineRange] = []
     width_arguments = []
     flags = set()
     input_path = None
@@ -1632,9 +1651,10 @@ def main():
         elif argument.startswith("--lines="):
             fail("Expected --lines START:END.")
         elif argument == "--indent" or argument.startswith("--indent="):
-            indent = argument.removeprefix("--indent=")
-            if indent not in ("preserve", "tabs", "spaces"):
+            value = argument.removeprefix("--indent=")
+            if value not in ("preserve", "tabs", "spaces"):
                 fail("Expected --indent=preserve, --indent=tabs, or --indent=spaces.")
+            indent = value
         elif argument == "--width-unit" or argument.startswith("--width-unit="):
             if argument != "--width-unit=utf16":
                 fail("Expected --width-unit=utf16.")
