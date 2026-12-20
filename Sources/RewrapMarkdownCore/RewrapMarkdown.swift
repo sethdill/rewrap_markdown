@@ -188,6 +188,7 @@ private let thematicBreak = RegexPattern(#"^ {0,3}(?:-(?:[ \t]*-){2,}|\*(?:[ \t]
 private let setextH1 = RegexPattern(#"^ {0,3}=+ *$"#)
 private let setextH2 = RegexPattern(#"^ {0,3}-+ *$"#)
 private let blockquote = RegexPattern(#"^ {0,3}>( ?)(.*)$"#)
+private let taskMarker = RegexPattern(#"^\[[ xX-]\][ \t]+"#)
 private let listMarker = RegexPattern(#"^([ \t]*)([-*+]|\d{1,9}[.)])([ \t]+)(.*)$"#)
 private let footnote = RegexPattern(#"^\[\^([^\]]+)\]:( +)(.*)$"#)
 private let referenceDefinition = RegexPattern(#"^ {0,3}\[[^\]]+\]:\s+\S+.*$"#)
@@ -254,7 +255,7 @@ private func processBlock(_ lines: [String], width: Int, indent: RewrapMarkdown.
 // a block or extend a protected block such as a code fence.
 private func processBlock(
     _ lines: [String], width: Int, context: IndentContext, lazyLines: Set<Int>,
-    start: Int = 0, collect: ((ProseEdit) -> Void)? = nil
+    start: Int = 0, taskIndent: Int? = nil, collect: ((ProseEdit) -> Void)? = nil
 ) -> (rendered: [String], consumed: Int) {
     var output: [String] = []
     var i = start
@@ -438,8 +439,15 @@ private func processBlock(
         let start = i
         var paragraph = [line]
         i += 1
-        while i < lines.count, !blank.matches(lines[i]), !startsNewBlock(lines[i], column: context.input) {
-            paragraph.append(lines[i])
+        while i < lines.count, !blank.matches(lines[i]) {
+            var continuation = lines[i]
+            // Checkbox alignment belongs only to the opening paragraph.
+            // Nested blocks and code retain the list's structural indent.
+            if start == 0, let taskIndent, leadingIndent(continuation, column: context.input) == taskIndent {
+                continuation = String(continuation.drop { $0 == " " || $0 == "\t" })
+            }
+            if startsNewBlock(continuation, column: context.input) { break }
+            paragraph.append(continuation)
             i += 1
         }
         if let collect {
@@ -801,9 +809,12 @@ private func processListItem(
 
     var edits: [ProseEdit] = []
     let collectItem: ((ProseEdit) -> Void)? = collect.map { _ in { edits.append($0) } }
+    let itemColumn = context.input + contentColumn
+    let task = outputMarker == nil ? nil : taskMarker.firstMatch(in: firstText)
     let parsed = processBlock(
         item, width: nestedWidth(width, removing: outputWidth),
-        context: context.nested(input: contentColumn, output: outputWidth), lazyLines: lazyLines, collect: collectItem
+        context: context.nested(input: contentColumn, output: outputWidth), lazyLines: lazyLines,
+        taskIndent: task.map { endColumn($0[0], from: itemColumn) - itemColumn }, collect: collectItem
     )
     let consumed = parsed.consumed
     func continuationPrefix(_ prefix: String, width: Int, column: Int) -> String {

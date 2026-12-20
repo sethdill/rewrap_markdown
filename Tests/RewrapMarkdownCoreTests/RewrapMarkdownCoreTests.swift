@@ -700,6 +700,18 @@ private let markdownBlockCases: [CompatibilityCase] = {
 
 private let compatibilityCases = [
     CompatibilityCase(
+        name: "unwrap checkbox-aligned prose without consuming code or nested items",
+        width: 0,
+        input: "- [x] one\n      two\n  three\n- [-] four\n      five\n\n      code\n  - child\n",
+        expected: "- [x] one two three\n- [-] four five\n\n      code\n  - child\n"
+    ),
+    CompatibilityCase(
+        name: "wrap quoted ordered tasks using ordinary list indentation",
+        width: 20,
+        input: "> 1. [ ] one\n>        two three four\n",
+        expected: "> 1. [ ] one two\n>    three four\n"
+    ),
+    CompatibilityCase(
         name: "code and enclosing parentheses stay attached at the wrap boundary",
         width: 25,
         input: "Before (`code in parens`) after.\n",

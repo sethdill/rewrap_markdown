@@ -68,6 +68,7 @@ SETEXT_H1_RE = re.compile(r"^ {0,3}=+ *$")
 SETEXT_H2_RE = re.compile(r"^ {0,3}-+ *$")
 BLOCKQUOTE_RE = re.compile(r"^ {0,3}>( ?)(.*)$")
 LIST_MARKER_RE = re.compile(r"^([ \t]*)([-*+]|\d{1,9}[.)])([ \t]+)(.*)$")
+TASK_MARKER_RE = re.compile(r"^\[[ xX-]\][ \t]+")
 FOOTNOTE_RE = re.compile(r"^\[\^([^\]]+)\]:( +)(.*)$")
 REFERENCE_DEFINITION_RE = re.compile(r"^ {0,3}\[[^\]]+\]:\s+\S+.*$")
 TABLE_DELIM_RE = re.compile(r"^ {0,3}\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$")
@@ -582,6 +583,7 @@ def process_blocks(
     lines: list[str], width: int, lazy_lines: set[int], style: str,
     input_col: int, output_col: int, repair: bool, edits: Optional[list[ProseEdit]] = None, *, utf16_width: bool,
     start: int = 0,
+    task_indent: Optional[int] = None,
 ) -> tuple[list[str], int]:
     # A line missing list indentation can extend a paragraph, but cannot
     # start a block or extend a protected block such as a code fence.
@@ -775,8 +777,15 @@ def process_blocks(
         start = i
         para: list[str] = [line]
         i += 1
-        while i < n and not BLANK_RE.match(lines[i]) and not starts_new_block(lines[i], input_col):
-            para.append(lines[i])
+        while i < n and not BLANK_RE.match(lines[i]):
+            continuation = lines[i]
+            # Checkbox alignment applies only to the opening paragraph.
+            # Keep the list's structural indent for nested blocks and code.
+            if start == 0 and task_indent is not None and leading_indent(continuation, input_col) == task_indent:
+                continuation = continuation.lstrip(" \t")
+            if starts_new_block(continuation, input_col):
+                break
+            para.append(continuation)
             i += 1
         if edits is None:
             out.extend(wrap_paragraph_text(para, width, output_col, repair, utf16_width))
@@ -873,9 +882,12 @@ def process_list_item(
         j += 1
 
     item_edits = [] if edits is not None else None
+    task = TASK_MARKER_RE.match(first_text) if output_marker is not None else None
+    item_col = input_col + content_col
     rendered, consumed = process_blocks(
         item, nested_width(width, output_width), lazy_lines, style,
-        input_col + content_col, output_col + output_width, repair, item_edits, utf16_width=utf16_width
+        item_col, output_col + output_width, repair, item_edits, utf16_width=utf16_width,
+        task_indent=end_column(task.group(), item_col) - item_col if task else None,
     )
     def continuation_prefix(prefix, width, column):
         if style == "preserve" and original_continuation is not None:
