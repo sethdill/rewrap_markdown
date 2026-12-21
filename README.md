@@ -75,14 +75,6 @@ For a deliberately excessive tour, compare the [unwrapped demo document](Samples
 
 ## Install
 
-### Homebrew
-
-```sh
-brew install sethdill/tap/rewrap-markdown
-```
-
-The [public tap](https://github.com/sethdill/homebrew-tap) installs the CLI from checksummed source on macOS and Linux. For BBEdit integration, use the macOS installer below.
-
 The command-line tool supports macOS 12 or later and Linux. BBEdit integration and the `.pkg` installer require macOS; the integrations have been tested with BBEdit 15.5.5. Linux release binaries are available starting with 0.3.
 
 ### macOS Installer
@@ -107,6 +99,16 @@ Upgrades retain the remembered Hard Wrap settings and automatically update any o
 ```sh
 sudo "/Library/Application Support/Rewrap Markdown/uninstall-rewrap-markdown"
 ```
+
+### Homebrew
+
+The [public tap](https://github.com/sethdill/homebrew-tap) installs the command-line tool from checksummed source on macOS and Linux.
+
+```sh
+brew install sethdill/tap/rewrap-markdown
+```
+
+**Homebrew does not include the BBEdit integration.** For Markdown-aware Hard Wrap or the BBEdit Text Filter, use the [macOS installer](#macos-installer).
 
 ### macOS Release Binary
 
