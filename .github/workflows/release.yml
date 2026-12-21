@@ -37,6 +37,11 @@ jobs:
         with:
           ref: ${{ inputs.tag || github.ref }}
 
+      - name: Set up Python for Swift compatibility tests
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+
       - name: Build release binary
         run: swift build -c release
 
