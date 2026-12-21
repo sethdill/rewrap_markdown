@@ -1,9 +1,9 @@
 class RewrapMarkdown < Formula
   desc "Reflow Markdown prose while preserving its structure"
   homepage "https://github.com/sethdill/rewrap_markdown"
-  url "https://github.com/sethdill/rewrap_markdown/archive/d8a2bb66992c75c8cbb8fc36f6da55ae83cb53cd.tar.gz"
-  version "0.4"
-  sha256 "7e0509531c53bb8f88a7442f849bd880c7d87799a34f1dd29a8bdf034262f94b"
+  url "https://github.com/sethdill/rewrap_markdown/archive/ca58275a4055c1d945b0e9988d58fcaaad5e729d.tar.gz"
+  version "0.5"
+  sha256 "7cc4c8827ab60218ee5ccef373bbb04c59b4021fc7b7e6062045e96e128a3f4c"
   license "Apache-2.0"
 
   depends_on xcode: ["15.0", :build]
