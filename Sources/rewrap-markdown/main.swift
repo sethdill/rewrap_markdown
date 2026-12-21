@@ -24,6 +24,9 @@ Read Markdown from FILE or standard input. Write to standard output by default.
   --version Print the version.
 """
 
+/// Write a diagnostic to standard error and exit with status 2.
+///
+/// - Parameter message: Diagnostic to print before exiting.
 func fail(_ message: String) -> Never {
     FileHandle.standardError.write(Data("\(message)\n".utf8))
     exit(2)
