@@ -1,4 +1,8 @@
-# Rewrap Markdown 0.5
+# Rewrap Markdown 0.5.1
+
+Wrapping and unwrapping now recognize task list continuations aligned with the text after a checkbox. This fixes [issue #9](https://github.com/sethdill/rewrap_markdown/issues/9) in both the Swift and Python formatters, including BBEdit’s Unwrap command.
+
+## Changes in 0.5
 
 Rewrap Markdown 0.5 adds a native Hard Wrap dialog in BBEdit, direct file input and output in both command-line versions, and automatic protection for YAML front matter.
 
@@ -6,7 +10,7 @@ Rewrap Markdown 0.5 adds a native Hard Wrap dialog in BBEdit, direct file input 
 
 Choose **Text → Hard Wrap…** in a Markdown document to set the wrap width, unwrap paragraphs and list items, enable inline-code spacing repair, or choose how to indent lists. The footer shows which version of Rewrap Markdown BBEdit is using.
 
-![BBEdit’s native Rewrap Markdown dialog with the v0.5 footer](https://raw.githubusercontent.com/sethdill/rewrap_markdown/v0.5/docs/images/bbedit-hard-wrap-v0.5.png)
+<img src="https://raw.githubusercontent.com/sethdill/rewrap_markdown/v0.5/docs/images/bbedit-hard-wrap-v0.5.png" alt="BBEdit’s native Rewrap Markdown dialog with the v0.5 footer" width="376">
 
 **Text → Hard Wrap** reuses your last applied settings. Hold Shift to use BBEdit’s built-in command. The macOS installer and `make install-hard-wrap` both install the dialog with the menu attachment.
 
@@ -24,6 +28,15 @@ Both file-writing options finish writing to a temporary file before replacing th
 
 ## YAML front matter stays intact
 
-YAML front matter is a block of metadata at the start of a Markdown file, often used to set the title, description, or tags. It usually begins and ends with a line containing only `---`.
+Both CLIs (Python and Swift) preserve leading YAML front matter byte for byte when wrapping, unwrapping, or formatting a line range. The block starts with `---` on the first line and ends with `---` or `...` on its own line. If the closing delimiter is missing, the formatter leaves the whole document alone.
 
-Both CLIs preserve leading YAML front matter byte for byte when wrapping, unwrapping, or formatting a line range. Both `---` and `...` are recognized as closing delimiters. If the closing delimiter is missing, the document is left unchanged.
+YAML front matter is a metadata block placed at the very top of a Markdown file. Many parsers and publishing tools strip it out before rendering the document body, turning structured key-value data into properties the system can read. YAML uses indentation and line breaks to express structure, so rewrapping it as prose can change its meaning or make it invalid.
+
+### How a Front Matter Block is Used
+
+**tl;dr** it's metadata about the file that shouldn't appear in the rendered document.
+
+- **Static site generators & CMSs:** used for titles, slugs, publish dates, authors, layouts, SEO descriptions, and draft/status flags.
+- **Personal knowledge bases** (like in Obsidian or Logseq): Note properties, aliases, statuses, review dates, and queryable tags.
+- **Documentation & AI pipelines:** Version numbers, component names, audience scopes, or chunking metadata for search/RAG indexing. Some AI-specific files are required to have a front matter block. You'll often find it in a `SKILL.md` file.
+- **Slide & report tools** (such as Marp, Quarto, Pandoc): Slide themes, bibliography paths, margins, and export formats.

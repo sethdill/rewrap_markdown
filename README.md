@@ -98,7 +98,7 @@ The installer is unsigned. After trying to open it, macOS may block it because i
 Each release includes a `.sha256` file. Set `VERSION` to the version you downloaded and run this in the directory containing both files:
 
 ```sh
-VERSION=0.5
+VERSION=0.5.1
 shasum -a 256 -c "rewrap-markdown-${VERSION}-unsigned.pkg.sha256"
 ```
 
@@ -113,7 +113,7 @@ sudo "/Library/Application Support/Rewrap Markdown/uninstall-rewrap-markdown"
 Download the binary for your Mac from the [latest release](https://github.com/sethdill/rewrap_markdown/releases/latest). Set `VERSION` to the version you downloaded:
 
 ```sh
-VERSION=0.5
+VERSION=0.5.1
 ARCH=$(uname -m)
 mkdir -p "$HOME/.local/bin"
 install -m 755 \
@@ -134,7 +134,7 @@ From the [releases page](https://github.com/sethdill/rewrap_markdown/releases), 
 In the directory containing the downloaded files:
 
 ```sh
-VERSION=0.5
+VERSION=0.5.1
 ARCH=$(uname -m)  # x86_64 or aarch64
 BINARY="rewrap-markdown-${VERSION}-linux-${ARCH}"
 sha256sum -c "${BINARY}.sha256"

@@ -51,7 +51,7 @@ import tempfile
 import unicodedata
 from typing import Callable, Literal, NamedTuple, NoReturn, Optional, TypeAlias
 
-VERSION = "0.5"
+VERSION = "0.5.1"
 DEFAULT_WIDTH = 70
 DEFAULT_COMMIT_MESSAGE_WIDTH = 72
 

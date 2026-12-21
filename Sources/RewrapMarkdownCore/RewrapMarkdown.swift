@@ -11,7 +11,7 @@ public enum RewrapMarkdown {
     }
 
     /// The release version shared with the Python formatter.
-    public static let version = "0.5"
+    public static let version = "0.5.1"
     /// Default wrap width for Markdown documents, in columns.
     public static let defaultWidth = 70
     /// Default wrap width for Git commit bodies, in columns.
