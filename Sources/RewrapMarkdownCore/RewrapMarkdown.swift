@@ -307,6 +307,15 @@ private func sourceLines(_ text: String) -> [(text: String, ending: String)] {
     return lines
 }
 
+/// Renders prose within the remaining width at a zero-based output column.
+private typealias ProseRenderer = (_ width: Int, _ column: Int) -> [String]
+
+/// Receives a deferred edit in the current container’s line coordinates.
+private typealias EditCollector = (ProseEdit) -> Void
+
+/// The next index is relative to the input array, even when parsing starts partway through it.
+private typealias BlockResult = (rendered: [String], nextIndex: Int)
+
 /// A deferred replacement for a zero-based, half-open span in the current container.
 private struct ProseEdit {
     var span: Range<Int>
@@ -315,7 +324,7 @@ private struct ProseEdit {
     /// Whether this paragraph belongs directly to the current container.
     var direct = true
     /// Renders the replacement given the remaining width and the starting output column.
-    var render: (Int, Int) -> [String]
+    var render: ProseRenderer
 
     /// Translate a child edit into its parent’s line coordinates.
     ///
@@ -323,7 +332,7 @@ private struct ProseEdit {
     ///   - offset: Index of the first child line in the parent.
     ///   - render: Replacement renderer that restores the parent prefix.
     /// - Returns: An indirect edit with the span and any selection key shifted by `offset`.
-    func nested(at offset: Int, render: @escaping (Int, Int) -> [String]) -> Self {
+    func nested(at offset: Int, render: @escaping ProseRenderer) -> Self {
         Self(span: (span.lowerBound + offset)..<(span.upperBound + offset),
              group: group.map { $0 + offset },
              direct: false, render: render)
@@ -383,8 +392,8 @@ private func processBlock(_ lines: [String], width: Int, indent: RewrapMarkdown.
 ///   partial output.
 private func processBlock(
     _ lines: [String], width: Int, context: IndentContext, lazyLines: Set<Int>,
-    start: Int = 0, taskIndent: Int? = nil, collect: ((ProseEdit) -> Void)? = nil
-) -> (rendered: [String], consumed: Int) {
+    start: Int = 0, taskIndent: Int? = nil, collect: EditCollector? = nil
+) -> BlockResult {
     var output: [String] = []
     var i = start
 
@@ -507,7 +516,7 @@ private func processBlock(
             }
             let prefixLength = openingQuote.rangeEnd(1)
             let prefix = substring(syntax, toUTF16Offset: prefixLength)
-            let collectQuoted: ((ProseEdit) -> Void)? = collect.map { collect in
+            let collectQuoted: EditCollector? = collect.map { collect in
                 { edit in
                     collect(edit.nested(at: start) { width, column in
                         edit.render(nestedWidth(width, removing: prefixLength), column + prefixLength)
@@ -981,8 +990,8 @@ private func processListItem(
     parentLazyLines: Set<Int>,
     allowsLazyLines: Bool,
     outputMarker: ((Int) -> String)? = nil,
-    collect: ((ProseEdit) -> Void)? = nil
-) -> (rendered: [String], nextIndex: Int) {
+    collect: EditCollector? = nil
+) -> BlockResult {
     let contentColumn = endColumn(marker, from: context.input) - context.input
     let firstPrefix = outputMarker?(context.output) ?? marker
     let outputWidth = endColumn(firstPrefix, from: context.output) - context.output
@@ -1032,7 +1041,7 @@ private func processListItem(
     }
 
     var edits: [ProseEdit] = []
-    let collectItem: ((ProseEdit) -> Void)? = collect.map { _ in { edits.append($0) } }
+    let collectItem: EditCollector? = collect.map { _ in { edits.append($0) } }
     let itemColumn = context.input + contentColumn
     let task = outputMarker == nil ? nil : taskMarker.firstMatch(in: firstText)
     let parsed = processBlock(
@@ -1040,7 +1049,8 @@ private func processListItem(
         context: context.nested(input: contentColumn, output: outputWidth), lazyLines: lazyLines,
         taskIndent: task.map { endColumn($0[0], from: itemColumn) - itemColumn }, collect: collectItem
     )
-    let consumed = parsed.consumed
+    let parentNextIndex = i + parsed.nextIndex
+
     /// Reuse a compatible continuation prefix or build one at the new column.
     ///
     /// - Parameters:
@@ -1050,7 +1060,7 @@ private func processListItem(
     /// - Returns: Whitespace aligning subsequent lines with the item content.
     func continuationPrefix(_ prefix: String, width: Int, column: Int) -> String {
         if context.style == .preserve, let original = originalContinuation,
-           original.index < consumed,
+           original.index < parsed.nextIndex,
            endColumn(original.prefix, from: column) == column + width {
             return original.prefix
         }
@@ -1066,7 +1076,7 @@ private func processListItem(
                 edit.group = group
             }
             let startsItem = edit.span.lowerBound == 0
-            let coversItem = startsItem && edit.span.upperBound == consumed
+            let coversItem = startsItem && edit.span.upperBound == parsed.nextIndex
             collect(edit.nested(at: i) { width, column in
                 // Keep the content column stable when other parts of the item
                 // remain in the source, including nested items and code.
@@ -1080,14 +1090,14 @@ private func processListItem(
                                      restPrefix: continuation, keepEmptyMarker: startsItem && allowsLazyLines)
             })
         }
-        return ([], i + parsed.consumed)
+        return ([], parentNextIndex)
     }
     let restPrefix = continuationPrefix(firstPrefix, width: outputWidth, column: context.output)
     let rendered = renderHanging(
         parsed.rendered, firstPrefix: firstPrefix, restPrefix: restPrefix, keepEmptyMarker: allowsLazyLines
     )
     // Each gathered line corresponds to one source line, including the marker line.
-    return (rendered, i + parsed.consumed)
+    return (rendered, parentNextIndex)
 }
 
 /// Apply a hanging indent to rendered content.
