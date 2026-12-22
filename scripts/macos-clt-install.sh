@@ -17,7 +17,7 @@ swift --version
 
 work=$(mktemp -d "${TMPDIR:-/tmp}/rewrap-clt.XXXXXX")
 trap 'rm -rf "$work"' EXIT HUP INT TERM
-cp -R Makefile Package.swift VERSION Sources Distribution "$work/"
+cp -R Makefile Package.swift VERSION Sources Tests Distribution "$work/"
 cd "$work"
 export INSTALL_BIN_DIR="$work/bin"
 export BBEDIT_MENU_SCRIPTS_DIR="$work/BBEdit/Menu Scripts"
