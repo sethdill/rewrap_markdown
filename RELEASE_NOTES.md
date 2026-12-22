@@ -1,4 +1,12 @@
-# Rewrap Markdown 0.5.1
+# Rewrap Markdown 0.5.2 — Install without Xcode
+
+You can now build the CLI and both BBEdit integrations with Apple’s standalone Command Line Tools and Swift 5.8.1 or newer. If your Mac blocks unsigned installers, download the source for this release, open its folder in Terminal, and run `make install-all`.
+
+**Already ran `make install`?** Run `make install-hard-wrap` to add the dialog. Open a Markdown document in BBEdit and choose **Text → Hard Wrap…**. The footer should show **v0.5.2**. The plain `make install` command still installs the CLI and text filter and now explains how to add the dialog.
+
+The dialog builds for your Mac’s processor and no longer needs Xcode’s Interface Builder. The packaged installer remains universal for Intel and Apple silicon. Your saved settings and formatting behavior are unchanged.
+
+## Changes in 0.5.1
 
 Wrapping and unwrapping now recognize task list continuations aligned with the text after a checkbox. This fixes [issue #9](https://github.com/sethdill/rewrap_markdown/issues/9) in both the Swift and Python formatters, including BBEdit’s Unwrap command.
 

@@ -40,7 +40,7 @@ On macOS this creates:
 - `dist/rewrap-markdown-commit-msg`
 
 The standalone menu script uses a width prompt when the dialog helper is
-absent. The installer includes the helper and its nib.
+absent. The installer includes the standalone helper.
 
 On Linux, `make dist` stages a native `linux-ARCH` executable plus the Python
 script and Git hook; it excludes BBEdit files. These native builds are not
@@ -54,6 +54,11 @@ Build and verify a local unsigned installer with:
 make pkg-unsigned
 Packaging/pkg/verify-installer.sh "dist/rewrap-markdown-$(cat VERSION)-unsigned.pkg"
 ```
+
+Run `scripts/macos-clt-install.sh` to test both BBEdit source installation
+targets in temporary folders with the standalone Command Line Tools.
+The release workflow requires this check on Intel and Apple silicon.
+It does not change the system developer directory or your BBEdit installation.
 
 Local builds produce a command-line binary for the current machine
 architecture. The Hard Wrap dialog helper includes Intel and Apple Silicon

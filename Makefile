@@ -42,6 +42,7 @@ DIST_INSTALLER := $(DIST_DIR)/$(PRODUCT)-$(VERSION)-unsigned.pkg
 HARD_WRAP_SCRIPT_NAME := Text•Hard Wrap….scpt
 HARD_WRAP_IMMEDIATE_SCRIPT_NAME := Text•Hard Wrap.scpt
 HARD_WRAP_DIALOG_SOURCE := Distribution/BBEdit/HardWrapDialog
+HARD_WRAP_DIALOG_ARCHS ?= $(ARCH)
 HARD_WRAP_DIALOG_BUILD := .build/bbedit-hard-wrap
 PKG_HARD_WRAP_COMPONENT := $(PKG_HARD_WRAP_ROOT)/$(PKG_SHARED_DIR)/Components/Hard Wrap
 BBEDIT_FILTERS_DIR ?= $(shell osascript \
@@ -60,13 +61,38 @@ INSTALLED_HARD_WRAP_DIALOG = $(patsubst %/,%,$(BBEDIT_MENU_SCRIPTS_DIR))/../Rewr
 .PHONY: require-macos hard-wrap-dialog dist-cli dist-macos release-linux dist-linux test-smoke typecheck build release test test-executable dist pkg-unsigned package-unsigned install-cli install install-hard-wrap install-all uninstall-cli uninstall uninstall-hard-wrap uninstall-all clean print-bbedit-filters-dir
 
 build: typecheck
-	swift build
 
 typecheck:
 	$(TY) check --python-version 3.10 --error-on-warning Reference
 
+# SwiftPM 5.8 asks for an Xcode platform path missing from the standalone
+# Command Line Tools. Build the two package targets directly in that case.
+ifeq ($(OS),Darwin)
+ifeq ($(shell xcode-select -p 2>/dev/null),/Library/Developer/CommandLineTools)
+CLT_SWIFT_58 := $(shell xcrun swiftc --version | grep -c 'Swift version 5\.8[. ]')
+endif
+endif
+
+ifeq ($(CLT_SWIFT_58),1)
+CLT_BUILD = .build/clt58/$(if $(filter release,$@),release,debug)
+CLT_SWIFTC = xcrun swiftc -target $(ARCH)-apple-macosx12.0 -module-cache-path .build/clt58/cache
+RELEASE_BINARY := $(abspath .build/clt58/release/$(PRODUCT))
+
+build: CLT_FLAGS := -Onone -g -D DEBUG
+release: CLT_FLAGS := -O
+build release:
+	mkdir -p "$(CLT_BUILD)"
+	$(CLT_SWIFTC) $(CLT_FLAGS) -emit-module -emit-library -static -module-name RewrapMarkdownCore \
+		Sources/RewrapMarkdownCore/*.swift -o "$(CLT_BUILD)/libRewrapMarkdownCore.a"
+	$(CLT_SWIFTC) $(CLT_FLAGS) -I "$(CLT_BUILD)" Sources/rewrap-markdown/*.swift \
+		"$(CLT_BUILD)/libRewrapMarkdownCore.a" -o "$(CLT_BUILD)/$(PRODUCT)"
+else
+build:
+	swift build
+
 release:
 	swift build -c release
+endif
 
 test:
 	swift test
@@ -109,16 +135,23 @@ dist-macos: require-macos dist-cli
 
 hard-wrap-dialog: require-macos
 	mkdir -p "$(HARD_WRAP_DIALOG_BUILD)"
-	xcrun ibtool --compile "$(HARD_WRAP_DIALOG_BUILD)/HardWrapDialog.nib" "$(HARD_WRAP_DIALOG_SOURCE)/HardWrapDialog.xib"
-	@set -e; for arch in x86_64 arm64; do \
+	@set -e; set --; \
+	for arch in $(HARD_WRAP_DIALOG_ARCHS); do \
+		output="$(HARD_WRAP_DIALOG_BUILD)/HardWrapDialog-$$arch"; \
 		xcrun swiftc -target "$$arch-apple-macosx12.0" \
 			-module-cache-path "$(HARD_WRAP_DIALOG_BUILD)/module-cache" \
-			"$(HARD_WRAP_DIALOG_SOURCE)/main.swift" -o "$(HARD_WRAP_DIALOG_BUILD)/HardWrapDialog-$$arch"; \
-	done
-	xcrun lipo -create "$(HARD_WRAP_DIALOG_BUILD)/HardWrapDialog-x86_64" "$(HARD_WRAP_DIALOG_BUILD)/HardWrapDialog-arm64" -output "$(HARD_WRAP_DIALOG_BUILD)/HardWrapDialog"
+			"$(HARD_WRAP_DIALOG_SOURCE)/main.swift" -o "$$output"; \
+		set -- "$$@" "$$output"; \
+	done; \
+	if [ "$$#" -eq 1 ]; then \
+		mv "$$1" "$(HARD_WRAP_DIALOG_BUILD)/HardWrapDialog"; \
+	else \
+		xcrun lipo -create "$$@" -output "$(HARD_WRAP_DIALOG_BUILD)/HardWrapDialog"; \
+	fi
 
 pkg-unsigned: require-macos test-executable package-unsigned
 
+package-unsigned: override HARD_WRAP_DIALOG_ARCHS := x86_64 arm64
 package-unsigned: require-macos hard-wrap-dialog
 	rm -rf "$(PKG_BUILD_DIR)"
 	mkdir -p "$(PKG_CORE_ROOT)/$(PKG_SHARED_DIR)"
@@ -137,7 +170,6 @@ package-unsigned: require-macos hard-wrap-dialog
 	chmod +x "$(PKG_CORE_ROOT)/$(PKG_SHARED_DIR)/uninstall-rewrap-markdown"
 	osacompile -o "$(PKG_HARD_WRAP_COMPONENT)/$(HARD_WRAP_SCRIPT_NAME)" "Distribution/BBEdit/Markdown Hard Wrap Menu Action.applescript"
 	install -m 0755 "$(HARD_WRAP_DIALOG_BUILD)/HardWrapDialog" "$(PKG_HARD_WRAP_COMPONENT)/HardWrapDialog"
-	install -m 0644 "$(HARD_WRAP_DIALOG_BUILD)/HardWrapDialog.nib" "$(PKG_HARD_WRAP_COMPONENT)/HardWrapDialog.nib"
 	cp "Distribution/BBEdit/Rewrap Markdown (Swift)" "$(PKG_TEXT_FILTER_PACKAGE)/Contents/Text Filters/Rewrap Markdown"
 	chmod +x "$(PKG_TEXT_FILTER_PACKAGE)/Contents/Text Filters/Rewrap Markdown"
 	plutil -create xml1 "$(PKG_TEXT_FILTER_PACKAGE)/Contents/Info.plist"
@@ -194,6 +226,10 @@ install: require-macos install-cli
 	chmod +x "$(INSTALLED_FILTER)"
 	@echo "Installed BBEdit text filter: $(INSTALLED_FILTER)"
 
+ifeq ($(filter install-all install-hard-wrap,$(MAKECMDGOALS)),)
+	@echo "The Hard Wrap dialog is separate. Run make install-hard-wrap to add it, or make install-all for everything."
+endif
+
 install-hard-wrap: require-macos hard-wrap-dialog install-cli
 	@if [ -z "$(BBEDIT_MENU_SCRIPTS_DIR)" ]; then \
 		echo "Could not determine BBEdit's Menu Scripts folder."; \
@@ -202,8 +238,8 @@ install-hard-wrap: require-macos hard-wrap-dialog install-cli
 	fi
 	mkdir -p "$(BBEDIT_MENU_SCRIPTS_DIR)"
 	mkdir -p "$(INSTALLED_HARD_WRAP_DIALOG)"
-	install -m 0644 "$(HARD_WRAP_DIALOG_BUILD)/HardWrapDialog.nib" "$(INSTALLED_HARD_WRAP_DIALOG)/HardWrapDialog.nib"
 	install -m 0755 "$(HARD_WRAP_DIALOG_BUILD)/HardWrapDialog" "$(INSTALLED_HARD_WRAP_DIALOG)/HardWrapDialog"
+	rm -f "$(INSTALLED_HARD_WRAP_DIALOG)/HardWrapDialog.nib"
 	osacompile -o "$(INSTALLED_HARD_WRAP)" "Distribution/BBEdit/Markdown Hard Wrap Menu Action.applescript"
 	ln -sfn "$(HARD_WRAP_SCRIPT_NAME)" "$(INSTALLED_HARD_WRAP_IMMEDIATE)"
 	@echo "Installed BBEdit Hard Wrap menu actions:"
@@ -237,7 +273,11 @@ uninstall-hard-wrap: require-macos
 uninstall-all: require-macos uninstall uninstall-hard-wrap uninstall-cli
 
 clean:
+ifeq ($(CLT_SWIFT_58),1)
+	rm -rf .build/clt58 .build/bbedit-hard-wrap
+else
 	swift package clean
+endif
 
 print-bbedit-filters-dir: require-macos
 	@if [ -z "$(BBEDIT_FILTERS_DIR)" ]; then \

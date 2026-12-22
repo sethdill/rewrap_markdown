@@ -85,12 +85,14 @@ The easiest installation is the universal macOS package from the [latest release
 - **BBEdit Text Filter**, optional;
 - **Command-line link** at `/usr/local/bin/rewrap-markdown`, optional.
 
-The installer is unsigned. After trying to open it, macOS may block it because it cannot verify the developer. Open **System Settings > Privacy & Security**, scroll to Security, click **Open Anyway** for the Rewrap Markdown installer, authenticate, and confirm **Open**. Only bypass this warning for an installer downloaded from this project's GitHub release.
+The installer is unsigned. If your Mac blocks unsigned packages, [build from source](#build-from-source) with the standalone Command Line Tools. Starting in 0.5.2, `make install-all` includes both BBEdit integrations without requiring Xcode.
+
+If your Mac allows unsigned packages but asks you to verify the developer, try opening the package first. Open **System Settings > Privacy & Security**, scroll to Security, click **Open Anyway** for the Rewrap Markdown installer, authenticate, and confirm **Open**. Only bypass this warning for an installer downloaded from this project's GitHub release.
 
 Each release includes a `.sha256` file. Set `VERSION` to the version you downloaded and run this in the directory containing both files:
 
 ```sh
-VERSION=0.5.1
+VERSION=0.5.2
 shasum -a 256 -c "rewrap-markdown-${VERSION}-unsigned.pkg.sha256"
 ```
 
@@ -115,7 +117,7 @@ brew install sethdill/tap/rewrap-markdown
 Download the binary for your Mac from the [latest release](https://github.com/sethdill/rewrap_markdown/releases/latest). Set `VERSION` to the version you downloaded:
 
 ```sh
-VERSION=0.5.1
+VERSION=0.5.2
 ARCH=$(uname -m)
 mkdir -p "$HOME/.local/bin"
 install -m 755 \
@@ -136,7 +138,7 @@ From the [releases page](https://github.com/sethdill/rewrap_markdown/releases), 
 In the directory containing the downloaded files:
 
 ```sh
-VERSION=0.5.1
+VERSION=0.5.2
 ARCH=$(uname -m)  # x86_64 or aarch64
 BINARY="rewrap-markdown-${VERSION}-linux-${ARCH}"
 sha256sum -c "${BINARY}.sha256"
@@ -162,7 +164,7 @@ The release's `rewrap-markdown-VERSION.py` can be installed as `~/.local/bin/rew
 
 ### Build From Source
 
-Building on macOS requires Swift 5.9 or newer. Linux CI uses Swift 6.2.1; install a matching Linux toolchain from [Swift.org](https://www.swift.org/install/) and ensure Python 3.10+, Git, and Make are available for the test suite:
+Building on macOS requires Swift 5.8.1 or newer. Linux CI uses Swift 6.2.1; install a matching Linux toolchain from [Swift.org](https://www.swift.org/install/) and ensure Python 3.10+, Git, and Make are available for the test suite:
 
 ```sh
 git clone https://github.com/sethdill/rewrap_markdown.git
@@ -172,9 +174,19 @@ make install-cli
 
 `make install-cli` builds a release executable and copies it to `~/.local/bin/rewrap-markdown`. It does not require BBEdit.
 
+With the standalone macOS Command Line Tools and Swift 5.8, use `make` targets for builds and installation. They invoke `swiftc` directly because Swift Package Manager 5.8 looks for an SDK platform path missing from those tools. Run `make test-smoke` to check the CLI and Git hook without Xcode. The full `swift test` suite on macOS requires XCTest.
+
 #### BBEdit Integrations (macOS Only)
 
-For BBEdit, use `make install` instead. It installs the executable and the standard text filter. The filter points to the installed executable, so it keeps working if the source checkout is moved or deleted.
+The macOS Command Line Tools with Swift 5.8.1 or newer are enough for all three options. Each installs the command-line executable.
+
+| Command | BBEdit integration |
+| --- | --- |
+| `make install-all` | Hard Wrap dialog and text filter |
+| `make install-hard-wrap` | **Text → Hard Wrap…** dialog and **Text → Hard Wrap** menu action |
+| `make install` | Text filter only, without the Hard Wrap dialog |
+
+If you already ran `make install`, run `make install-hard-wrap` to add the dialog. The filter points to the installed executable, so it keeps working if the source checkout is moved or deleted.
 
 The filter uses a width of 70 by default. Choose another width when installing it with:
 
@@ -182,7 +194,7 @@ The filter uses a width of 70 by default. Choose another width when installing i
 FILTER_WIDTH=80 make install
 ```
 
-Install the Markdown-aware Hard Wrap integration with `make install-hard-wrap`, or install both BBEdit integrations with `make install-all`. Building the Hard Wrap dialog from source requires Xcode's Interface Builder compiler (`ibtool`). Remove Hard Wrap with `make uninstall-hard-wrap`, or remove both integrations and the executable with `make uninstall-all`.
+Remove Hard Wrap with `make uninstall-hard-wrap`, or remove both integrations and the executable with `make uninstall-all`.
 
 Override the executable directory or BBEdit support folder when needed:
 

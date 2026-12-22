@@ -1,4 +1,4 @@
-// swift-tools-version: 5.9
+// swift-tools-version: 5.8
 // Copyright 2026 Seth Dillingham
 // SPDX-License-Identifier: Apache-2.0
 

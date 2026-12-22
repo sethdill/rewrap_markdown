@@ -37,7 +37,7 @@ components manually:
    BBEdit's `Menu Scripts` folder.
 2. In that folder, make a second copy or symbolic link named
    `Text•Hard Wrap.scpt`.
-3. Copy `HardWrapDialog` and `HardWrapDialog.nib` from the same package
+3. Copy `HardWrapDialog` from the same package
    component directory to `Rewrap Markdown/Hard Wrap Dialog/` inside the
    BBEdit support folder, alongside `Menu Scripts`.
 4. If desired, copy `Rewrap Markdown.bbpackage-template` from

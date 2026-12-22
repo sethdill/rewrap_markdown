@@ -30,14 +30,16 @@ final class WidthFormatter: NumberFormatter, @unchecked Sendable {
     }
 }
 
-@objc(HardWrapDialogController)
 final class HardWrapDialogController: NSObject {
-    @IBOutlet var window: NSWindow!
-    @IBOutlet var widthField: NSTextField!
-    @IBOutlet var unwrapButton: NSButton!
-    @IBOutlet var repairButton: NSButton!
-    @IBOutlet var indentationMenu: NSPopUpButton!
-    @IBOutlet var versionLabel: NSTextField!
+    let window = NSWindow(
+        contentRect: NSRect(x: 0, y: 0, width: 264, height: 186),
+        styleMask: [.titled], backing: .buffered, defer: false
+    )
+    private let widthField = NSTextField(string: "")
+    private let unwrapButton = NSButton(checkboxWithTitle: "Unwrap", target: nil, action: nil)
+    private let repairButton = NSButton(checkboxWithTitle: "Repair", target: nil, action: nil)
+    private let indentationMenu = NSPopUpButton(frame: .zero, pullsDown: false)
+    private let versionLabel = NSTextField(labelWithString: "")
 
     private let widthRange: ClosedRange<Int>
     private(set) var options: WrapOptions
@@ -45,6 +47,64 @@ final class HardWrapDialogController: NSObject {
     init(options: WrapOptions, widthRange: ClosedRange<Int>) {
         self.options = options
         self.widthRange = widthRange
+        super.init()
+        buildWindow()
+    }
+
+    private func buildWindow() {
+        window.title = "Rewrap Markdown"
+        window.isReleasedWhenClosed = false
+        unwrapButton.target = self
+        unwrapButton.action = #selector(toggleUnwrap(_:))
+        versionLabel.textColor = .secondaryLabelColor
+
+        for style in ListIndentation.allCases {
+            let title: String
+            switch style {
+            case .preserve: title = "Preserve existing"
+            case .spaces: title = "Spaces"
+            case .tabs: title = "Tabs"
+            }
+            indentationMenu.addItem(withTitle: title)
+            indentationMenu.lastItem?.tag = style.menuTag
+        }
+
+        let cancelButton = NSButton(title: "Cancel", target: self, action: #selector(cancel(_:)))
+        cancelButton.keyEquivalent = "\u{1b}"
+        let acceptButton = NSButton(title: "Rewrap", target: self, action: #selector(accept(_:)))
+        acceptButton.keyEquivalent = "\r"
+        let buttons = NSStackView(views: [cancelButton, acceptButton])
+        buttons.distribution = .fillEqually
+        buttons.spacing = 12
+
+        let grid = NSGridView(views: [
+            [NSTextField(labelWithString: "Width:"), widthField],
+            [NSGridCell.emptyContentView, unwrapButton],
+            [NSGridCell.emptyContentView, repairButton],
+            [NSTextField(labelWithString: "Indentation:"), indentationMenu],
+            [versionLabel, buttons],
+        ])
+        grid.rowAlignment = .firstBaseline
+        grid.column(at: 0).xPlacement = .trailing
+        grid.column(at: 1).xPlacement = .leading
+        grid.cell(atColumnIndex: 0, rowIndex: 4).xPlacement = .leading
+        grid.cell(atColumnIndex: 1, rowIndex: 3).xPlacement = .fill
+        grid.cell(atColumnIndex: 1, rowIndex: 4).xPlacement = .fill
+        grid.columnSpacing = 8
+        grid.rowSpacing = 8
+        grid.row(at: 3).bottomPadding = 20
+
+        let content = NSView()
+        window.contentView = content
+        grid.translatesAutoresizingMaskIntoConstraints = false
+        content.addSubview(grid)
+        NSLayoutConstraint.activate([
+            widthField.widthAnchor.constraint(equalToConstant: 77),
+            grid.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: 20),
+            grid.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -20),
+            grid.topAnchor.constraint(equalTo: content.topAnchor, constant: 20),
+            grid.bottomAnchor.constraint(equalTo: content.bottomAnchor, constant: -20),
+        ])
     }
 
     func configure(formatterVersion: String) {
@@ -60,6 +120,8 @@ final class HardWrapDialogController: NSObject {
         repairButton.state = options.repair ? .on : .off
         indentationMenu.selectItem(withTag: options.indentation.menuTag)
         versionLabel.stringValue = formatterVersion
+        window.setContentSize(window.contentView!.fittingSize)
+        window.center()
         window.initialFirstResponder = options.unwrap ? unwrapButton : widthField
         window.autorecalculatesKeyViewLoop = true
     }
@@ -145,28 +207,10 @@ if arguments.count == 8 {
 let application = NSApplication.shared
 application.setActivationPolicy(.accessory)
 
-let nibURL = URL(fileURLWithPath: arguments[0]).deletingLastPathComponent()
-    .appendingPathComponent("HardWrapDialog.nib")
-guard let nibData = try? Data(contentsOf: nibURL) else {
-    fail("Could not read HardWrapDialog.nib beside the helper.")
-}
-
-let nib = NSNib(nibData: nibData, bundle: nil)
 let controller = HardWrapDialogController(options: options, widthRange: widthRange)
-var topLevelObjects: NSArray?
-guard nib.instantiate(withOwner: controller, topLevelObjects: &topLevelObjects),
-      let window = controller.window,
-      controller.widthField != nil, controller.unwrapButton != nil,
-      controller.repairButton != nil, controller.indentationMenu != nil,
-      controller.versionLabel != nil else {
-    fail("Could not load HardWrapDialog.nib or connect its outlets.")
-}
-
 controller.configure(formatterVersion: formatterVersion)
 application.activate(ignoringOtherApps: true)
 
-let response = withExtendedLifetime(topLevelObjects) {
-    application.runModal(for: window)
-}
-window.orderOut(nil)
+let response = application.runModal(for: controller.window)
+controller.window.orderOut(nil)
 print(response == .OK ? controller.options.result : "cancel")

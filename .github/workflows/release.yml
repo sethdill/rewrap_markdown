@@ -19,6 +19,11 @@ permissions:
   contents: write
 
 jobs:
+  install-macos-clt:
+    uses: ./.github/workflows/macos-clt.yml
+    with:
+      ref: ${{ inputs.tag || github.sha }}
+
   build-macos:
     name: Build macOS ${{ matrix.arch }}
     runs-on: ${{ matrix.runner }}
@@ -116,7 +121,7 @@ jobs:
 
   publish:
     name: Publish GitHub Release
-    needs: [build-macos, package-macos, build-linux]
+    needs: [install-macos-clt, build-macos, package-macos, build-linux]
     if: github.event_name == 'push' || (inputs.publish && inputs.tag != '')
     runs-on: ubuntu-latest
 
