@@ -17,17 +17,20 @@ folders. Homebrew handles linking, upgrades, and `brew uninstall`.
 
 ## Source versus release binaries
 
-The **source formula** pins the full v0.3 release commit
-`edbe983f49e62535004e32bd2c1edefb0bd4dd7f` and verifies the SHA-256
+The **source formula** pins the full release commit and verifies the SHA-256
 of its archive before building.
 
-The package has no external Swift package dependencies. macOS builds use Xcode
-15 or later. Linux uses Homebrew's `swift` formula and retains it as a runtime
-dependency: native Swift builds can link Swift/Foundation shared libraries.
+The package has no external Swift package dependencies. macOS builds use Apple’s
+Command Line Tools with Swift 5.8.1 or newer. Linux retains Homebrew’s
+`swift` formula as a runtime dependency because native Swift builds can link
+Swift and Foundation shared libraries.
 A `:build`-only dependency on Linux would incorrectly assume the installed CLI
 can run after Swift is removed. `brew linkage --test` checks the installed keg.
-The formula calls SwiftPM directly, avoiding the Makefile's editor installation
-targets. SwiftPM's nested sandbox is disabled inside Homebrew's build sandbox.
+
+On macOS the formula selects the Makefile’s direct Swift compiler build with
+`CLT_SWIFT_58=1` for all supported versions. This avoids a nested SwiftPM
+sandbox and only installs the CLI. Linux uses SwiftPM with its nested sandbox
+disabled.
 
 Release binaries would avoid a compiler download and Linux runtime dependency,
 and the new static Linux assets already have broader distro smoke coverage.
